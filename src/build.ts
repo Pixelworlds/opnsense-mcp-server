@@ -155,19 +155,24 @@ class OPNsenseMCPServer {
       throw new Error(\`Method \${args.method} not found in module \${tool.module}\`);
     }
 
-    // Call the method with params (if provided)
-    console.error(\`Calling \${tool.module}.\${args.method} with params:\`, args.params);
-    
     // Extract params, excluding the method field
     const { method: _, params = {}, ...otherArgs } = args;
     const callParams = { ...params, ...otherArgs };
-    
-    // Only pass parameters if there are any
-    if (Object.keys(callParams).length > 0) {
-      return await method.call(moduleObj, callParams);
-    } else {
-      return await method.call(moduleObj);
-    }
+
+    // Parse function signature to extract parameter names (excluding 'config')
+    // This ensures params like uuid, data, enabled are passed as positional arguments
+    const funcStr = method.toString();
+    const paramMatch = funcStr.match(/^[^(]*\\(([^)]*)\\)/);
+    const paramNames = paramMatch
+      ? paramMatch[1].split(',').map(p => p.trim().replace(/[?=:].*$/, '').trim()).filter(p => p && p !== 'config')
+      : [];
+
+    // Map callParams to positional arguments by parameter name
+    const positionalArgs = paramNames.map(name => callParams[name]);
+
+    console.error('Calling ' + tool.module + '.' + args.method + ' with positional args:', paramNames.map((n, i) => n + '=' + positionalArgs[i]));
+
+    return await method.call(moduleObj, ...positionalArgs);
   }
 
   async start() {
