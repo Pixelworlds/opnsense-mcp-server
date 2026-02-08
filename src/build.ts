@@ -157,13 +157,63 @@ class OPNsenseMCPServer {
 
     // Call the method with params (if provided)
     console.error(\`Calling \${tool.module}.\${args.method} with params:\`, args.params);
-    
+
     // Extract params, excluding the method field
     const { method: _, params = {}, ...otherArgs } = args;
     const callParams = { ...params, ...otherArgs };
-    
+
     // Only pass parameters if there are any
     if (Object.keys(callParams).length > 0) {
+      // Parse method signature to extract parameter names.
+      // API methods use positional args like (uuid, data, config) or
+      // (filenames, enabled, data, config), but callParams is a flat object.
+      // We need to map object properties to positional arguments.
+      const methodStr = method.toString();
+      const paramMatch = methodStr.match(/^async\\s+\\w+\\(([^)]*)\\)/);
+
+      if (paramMatch) {
+        const paramNames = paramMatch[1].split(',').map(p => p.trim()).filter(Boolean);
+
+        // Identify path/query params (everything before 'data' and 'config')
+        const pathParams = [];
+        for (const name of paramNames) {
+          if (name === 'data' || name === 'config') break;
+          pathParams.push(name);
+        }
+
+        if (pathParams.length > 0) {
+          // Build positional arguments from callParams
+          const positionalArgs = [];
+          const remainingParams = { ...callParams };
+
+          for (let i = 0; i < pathParams.length; i++) {
+            const paramName = pathParams[i];
+            if (remainingParams[paramName] !== undefined) {
+              // Direct name match (e.g., 'uuid' in params matches 'uuid' in signature)
+              positionalArgs.push(remainingParams[paramName]);
+              delete remainingParams[paramName];
+            } else if (i === 0 && remainingParams.uuid !== undefined) {
+              // Fallback: map generic 'uuid' from MCP schema to the first
+              // path param (handles filenames, zoneid, fileid, sids, etc.)
+              positionalArgs.push(remainingParams.uuid);
+              delete remainingParams.uuid;
+            } else {
+              // No value for this path param - stop here to avoid
+              // injecting 'undefined' into URL path segments
+              break;
+            }
+          }
+
+          // If the method accepts 'data' and there are remaining params, pass as data
+          if (paramNames.includes('data') && Object.keys(remainingParams).length > 0) {
+            positionalArgs.push(remainingParams);
+          }
+
+          return await method.call(moduleObj, ...positionalArgs);
+        }
+      }
+
+      // Fallback: methods with (data, config) signature or unparseable signatures
       return await method.call(moduleObj, callParams);
     } else {
       return await method.call(moduleObj);
