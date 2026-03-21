@@ -11385,17 +11385,44 @@ class OPNsenseMCPServer {
 
     // Call the method with params (if provided)
     console.error(`Calling ${tool.module}.${args.method} with params:`, args.params);
-    
+
     // Extract params, excluding the method field
     const { method: _, params = {}, ...otherArgs } = args;
     const callParams = { ...params, ...otherArgs };
-    
-    // Only pass parameters if there are any
-    if (Object.keys(callParams).length > 0) {
-      return await method.call(moduleObj, callParams);
-    } else {
+
+    // Parse the method's parameter names from its source to determine
+    // how to pass arguments positionally. API client methods have signatures like:
+    //   (config)                      - no real params
+    //   (data, config)                - pass merged params as data
+    //   (uuid, data, config)          - extract uuid, pass rest as data
+    //   (uuid, enabled, data, config) - extract uuid & enabled, pass rest as data
+    const methodSource = method.toString();
+    const paramMatch = methodSource.match(/^async\s+\w+\(([^)]*)\)/);
+    const paramNames = paramMatch
+      ? paramMatch[1].split(',').map(p => p.trim()).filter(Boolean)
+      : [];
+
+    // Remove 'config' (always last) and 'data' (always second-to-last when present)
+    // The remaining params are positional args that must be extracted from callParams
+    const positionalNames = paramNames.filter(p => p !== 'config' && p !== 'data');
+
+    // Build the argument list: positional args first, then remaining data
+    const positionalArgs = positionalNames.map(name => {
+      const val = callParams[name];
+      delete callParams[name];
+      return val;
+    });
+
+    // If the method accepts a 'data' parameter, pass remaining callParams as data
+    const hasDataParam = paramNames.includes('data');
+    if (hasDataParam && Object.keys(callParams).length > 0) {
+      positionalArgs.push(callParams);
+    } else if (!hasDataParam && positionalNames.length === 0 && Object.keys(callParams).length === 0) {
+      // No params at all (e.g., settingsGet which only takes config)
       return await method.call(moduleObj);
     }
+
+    return await method.call(moduleObj, ...positionalArgs);
   }
 
   async start() {
