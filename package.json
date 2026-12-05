@@ -40,7 +40,8 @@
     "zod": "^4.6.7"
   },
   "resolutions": {
-    "axios": "^1.15.1"
+    "axios": "^1.15.1",
+    "cross-spawn": "^7.1.0"
   },
   "devDependencies": {
     "@types/node": "^20.11.0",
