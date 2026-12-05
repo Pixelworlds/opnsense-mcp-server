@@ -2,7 +2,6 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { OPNsenseClient } from '@richard-stovall/opnsense-typescript-client';
 
-// Create client to introspect
 const client = new OPNsenseClient({
   baseUrl: 'https://dummy',
   apiKey: 'dummy',
@@ -18,7 +17,14 @@ interface ModularToolDefinition {
   inputSchema: any;
 }
 
-// Get all methods from a module
+// Removed from OPNsense in 26.7 - the routes 404 on every spelling, so keep them
+// out of the advertised enum rather than let a caller build a rollback on them.
+const DEAD_METHODS = new Set([
+  'filterBaseSavepoint',
+  'filterBaseRevert',
+  'filterBaseCancelRollback',
+]);
+
 function getModuleMethods(obj: any): string[] {
   if (!obj || typeof obj !== 'object') return [];
   
@@ -26,11 +32,10 @@ function getModuleMethods(obj: any): string[] {
   if (!proto) return [];
   
   return Object.getOwnPropertyNames(proto).filter(
-    key => typeof proto[key] === 'function' && key !== 'constructor'
+    key => typeof proto[key] === 'function' && key !== 'constructor' && !DEAD_METHODS.has(key)
   );
 }
 
-// Generate schema for modular tools
 function generateModularSchema(methods: string[]): any {
   return {
     type: 'object',
@@ -44,10 +49,9 @@ function generateModularSchema(methods: string[]): any {
         type: 'object',
         description: 'Parameters for the method (varies by method)',
         properties: {
-          // Common parameters that many methods use
           uuid: {
             type: 'string',
-            description: 'Item UUID (for get/set/del operations)'
+            description: 'First path segment of the action. Usually an item UUID, but many routes take some other scalar there instead: an IP (kea leases4DelLease), a name, a filename. Pass that scalar here - do NOT wrap it in data/item, which sends it as a body and the route then reports the path parameter missing.'
           },
           data: {
             type: 'object',
@@ -68,8 +72,12 @@ function generateModularSchema(methods: string[]): any {
           },
           rowCount: {
             type: 'integer',
-            description: 'Rows per page (for search operations)',
-            default: 20
+            description: 'Rows per page (for search operations). Omitted, a search returns 200 rows; raise it deliberately, a large table can overrun the context window.',
+            default: 200
+          },
+          args: {
+            type: 'array',
+            description: 'Explicit ordered positional arguments for the underlying client method (escape hatch for signatures not covered by uuid/item/data, e.g. backupDownload[host, backup]). When set, overrides the uuid/body mapping.'
           }
         }
       }
@@ -78,10 +86,8 @@ function generateModularSchema(methods: string[]): any {
   };
 }
 
-// Analyze all modules and create modular tools
 const modularTools: ModularToolDefinition[] = [];
 
-// Core module
 const coreMethods = getModuleMethods(client.core);
 if (coreMethods.length > 0) {
   modularTools.push({
@@ -93,7 +99,6 @@ if (coreMethods.length > 0) {
   });
 }
 
-// Firewall module
 const firewallMethods = getModuleMethods(client.firewall);
 if (firewallMethods.length > 0) {
   modularTools.push({
@@ -105,7 +110,6 @@ if (firewallMethods.length > 0) {
   });
 }
 
-// Auth module
 const authMethods = getModuleMethods(client.auth);
 if (authMethods.length > 0) {
   modularTools.push({
@@ -117,7 +121,6 @@ if (authMethods.length > 0) {
   });
 }
 
-// Interfaces module
 const interfacesMethods = getModuleMethods(client.interfaces);
 if (interfacesMethods.length > 0) {
   modularTools.push({
@@ -129,7 +132,6 @@ if (interfacesMethods.length > 0) {
   });
 }
 
-// Direct modules (not under core)
 const directModules = [
   'captiveportal', 'cron', 'dhcpv4', 'dhcpv6', 'dhcrelay',
   'diagnostics', 'dnsmasq', 'firmware', 'ids', 'ipsec', 'kea',
@@ -153,7 +155,6 @@ directModules.forEach(moduleName => {
   }
 });
 
-// Plugin modules - group all plugins into one tool
 const plugins = client.plugins as any;
 const pluginNames = Object.keys(plugins).filter(key => key !== 'http');
 const allPluginMethods: { plugin: string; methods: string[] }[] = [];
@@ -168,7 +169,6 @@ pluginNames.forEach(pluginName => {
   }
 });
 
-// Create individual plugin tools
 allPluginMethods.forEach(({ plugin, methods }) => {
   modularTools.push({
     name: `plugin_${plugin}_manage`,
@@ -184,7 +184,6 @@ console.log(`\nTotal modular tools generated: ${modularTools.length}`);
 console.log(`Core tools: ${modularTools.filter(t => t.module !== 'plugins').length}`);
 console.log(`Plugin tools: ${modularTools.filter(t => t.module === 'plugins').length}`);
 
-// Generate method documentation
 const methodDocs: any = {};
 modularTools.forEach(tool => {
   const key = tool.submodule ? `${tool.module}.${tool.submodule}` : tool.module;
@@ -194,7 +193,6 @@ modularTools.forEach(tool => {
   };
 });
 
-// Save tool definitions
 fs.writeFileSync('tools-generated.json', JSON.stringify({
   totalTools: modularTools.length,
   coreTools: modularTools.filter(t => t.module !== 'plugins').length,

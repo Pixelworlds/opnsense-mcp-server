@@ -1,29 +1,26 @@
 {
   "name": "@richard-stovall/opnsense-mcp-server",
-  "version": "0.5.3",
-  "description": "Modular MCP server for OPNsense firewall management - 88 tools providing access to 2000+ methods",
+  "version": "0.7.0",
+  "description": "Modular MCP server for OPNsense firewall management - 92 tools providing access to 2000+ methods",
   "main": "./index.js",
   "module": "./index.js",
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/richard-stovall/opnsense-mcp-server.git"
+    "url": "git+https://github.com/Pixelworlds/opnsense-mcp-server.git"
   },
-  "homepage": "https://github.com/richard-stovall/opnsense-mcp-server#readme",
+  "homepage": "https://github.com/Pixelworlds/opnsense-mcp-server#readme",
   "bugs": {
-    "url": "https://github.com/richard-stovall/opnsense-mcp-server/issues"
+    "url": "https://github.com/Pixelworlds/opnsense-mcp-server/issues"
   },
-  "bin": {
-    "opnsense-mcp-server": "index.js"
-  },
+  "bin": "index.js",
   "scripts": {
     "start": "node index.js",
-    "dev": "tsx watch index.ts",
     "help": "node index.js --help",
     "build": "tsx src/build.ts",
     "generate-tools": "tsx src/generate-tools.ts",
     "build:all": "yarn generate-tools && yarn build",
-    "validate": "node index.js --help > /dev/null 2>&1; echo 'Validation passed'",
+    "validate": "node index.js --help > /dev/null 2>&1 && echo 'Validation passed'",
     "type-check": "tsc --noEmit"
   },
   "keywords": [
@@ -38,9 +35,13 @@
   "author": "Richard Stovall",
   "license": "MIT",
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.0.1",
+    "@modelcontextprotocol/sdk": "^1.32.1",
     "@richard-stovall/opnsense-typescript-client": "0.5.3",
-    "zod": "^3.25.67"
+    "zod": "^4.6.7"
+  },
+  "resolutions": {
+    "axios": "^1.15.1",
+    "cross-spawn": "^7.1.0"
   },
   "devDependencies": {
     "@types/node": "^20.11.0",

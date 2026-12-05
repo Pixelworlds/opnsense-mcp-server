@@ -1,0 +1,5 @@
+node_modules
+vendor
+.venv
+venv
+site-packages

@@ -1,0 +1,21 @@
+name: CI
+
+# One definition: `make check` is what the pre-push hook and the agents box run; this job runs the same.
+
+on:
+  push:
+  pull_request:
+    branches: [master, main, dev]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: corepack enable
+      - run: make check
